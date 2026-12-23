@@ -1,0 +1,12 @@
+{
+  "name": "LiveLane — ניווט חי עם תצוגת רחוב",
+  "short_name": "LiveLane",
+  "description": "אפליקציית ניווט בסגנון Waze עם תצוגת רחוב ויזואלית חיה בזמן אמת",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1426",
+  "theme_color": "#0ea5e9",
+  "dir": "rtl",
+  "lang": "he"
+}
