@@ -207,7 +207,7 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
         Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
       return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     };
-    const projectedRoute = routeGeometry
+    const projectedPoints = routeGeometry
       .map((point) => {
         const distance = haversineMeters(position.lat, position.lng, point.lat, point.lng);
         const bearing = bearingFrom(position.lat, position.lng, point.lat, point.lng);
@@ -215,10 +215,24 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
         if (distance > 1200 || Math.abs(relative) > 90) return null;
         const screenX = 50 + Math.tanh(relative / 24) * 38;
         const screenY = 96 - Math.min(distance / 1200, 1) * 78;
-        return `${screenX.toFixed(1)},${screenY.toFixed(1)}`;
+        return { x: screenX, y: screenY };
       })
-      .filter(Boolean)
+      .filter((point): point is { x: number; y: number } => point !== null);
+    const projectedRoute = projectedPoints
+      .map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`)
       .join(' ');
+    const nearestProjectedPoint = [...projectedPoints]
+      .sort((a, b) => b.y - a.y)[0];
+    const routeScreenOffset = nearestProjectedPoint
+      ? Math.max(-24, Math.min(24, nearestProjectedPoint.x - 50))
+      : 0;
+    const turnOffset =
+      position.nextWaypoint.turn === 'left' || position.nextWaypoint.turn === 'slight-left'
+        ? -10
+        : position.nextWaypoint.turn === 'right' || position.nextWaypoint.turn === 'slight-right'
+          ? 10
+          : 0;
+    const routeVisualOffset = Math.max(-28, Math.min(28, routeScreenOffset + turnOffset));
     return (
       <div className="relative h-full w-full overflow-hidden bg-black text-white">
         <video
@@ -238,24 +252,33 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
                 className="pointer-events-none absolute inset-0 h-full w-full"
                 aria-hidden="true"
               >
-                <polyline
-                  points={projectedRoute}
-                  fill="none"
-                  stroke="rgba(255,255,255,0.9)"
-                  strokeWidth="5.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity="0.72"
-                />
-                <polyline
-                  points={projectedRoute}
-                  fill="none"
-                  stroke="#55efc4"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeDasharray="1.8 3.2"
-                />
+                <g transform={`translate(${routeVisualOffset} 0)`}>
+                  <polygon
+                    points="49,96 51,96 54,63 52,63"
+                    fill="#fbbf24"
+                    opacity="0.18"
+                  />
+                  <polygon
+                    points="50,96 50.7,96 51.8,63 51.3,63"
+                    fill="#fff7cc"
+                    opacity="0.72"
+                  />
+                  <path
+                    d="M50 70 L46 78 L50 76 L54 78 Z"
+                    fill="#ffffff"
+                    opacity="0.92"
+                  />
+                  <path
+                    d="M50 56 L44.5 66 L50 63 L55.5 66 Z"
+                    fill="#fbbf24"
+                    opacity="0.92"
+                  />
+                  <path
+                    d="M50 43 L46 50 L50 48 L54 50 Z"
+                    fill="#ffffff"
+                    opacity="0.68"
+                  />
+                </g>
               </svg>
             )}
             <div className="absolute left-1/2 top-5 z-20 min-w-52 -translate-x-1/2 rounded-3xl border border-white/25 bg-slate-950/85 px-4 py-3 text-center shadow-2xl backdrop-blur-md">
