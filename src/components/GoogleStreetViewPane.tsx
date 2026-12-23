@@ -32,6 +32,7 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
     ) => void;
   } | null>(null);
   const lastQueryPosRef = useRef<{ lat: number; lng: number } | null>(null);
+  const panoramaRequestRef = useRef(0);
 
   const [status, setStatus] = useState<'no-key' | 'loading' | 'ready' | 'error'>(
     apiKey.trim() ? 'loading' : 'no-key'
@@ -83,33 +84,35 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiKey]);
 
-  // Update Street View panorama smoothly when driver moves
+  // Update Street View for every GPS/sample movement. Google imagery is captured
+  // panoramas, not a live camera stream, so the nearest available pano is selected.
   useEffect(() => {
     if (status !== 'ready' || !panoRef.current) return;
 
     panoRef.current.setPov({ heading: position.heading, pitch: 2 });
 
-    const last = lastQueryPosRef.current;
-    const movedEnough =
-      !last ||
-      Math.hypot(position.lat - last.lat, position.lng - last.lng) > 0.0005;
+    const requestId = ++panoramaRequestRef.current;
+    const currentPosition = { lat: position.lat, lng: position.lng };
+    lastQueryPosRef.current = currentPosition;
 
-    if (movedEnough && serviceRef.current) {
-      lastQueryPosRef.current = { lat: position.lat, lng: position.lng };
+    if (serviceRef.current) {
       serviceRef.current.getPanorama(
         {
-          location: { lat: position.lat, lng: position.lng },
+          location: currentPosition,
           radius: 120,
           source: 'outdoor',
         },
         (data, svStatus) => {
-          if (svStatus === 'OK' && data?.location?.pano && panoRef.current) {
+          if (requestId !== panoramaRequestRef.current || !panoRef.current) return;
+          if (svStatus === 'OK' && data?.location?.pano) {
             panoRef.current.setPano(data.location.pano);
-          } else {
-            panoRef.current?.setPosition({ lat: position.lat, lng: position.lng });
+            return;
           }
+          panoRef.current.setPosition(currentPosition);
         }
       );
+    } else {
+      panoRef.current.setPosition(currentPosition);
     }
   }, [position.lat, position.lng, position.heading, status]);
 
