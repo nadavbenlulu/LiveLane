@@ -216,6 +216,10 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
           <GoogleStreetViewPane
             apiKey={preferences.googleMapsApiKey}
             position={position}
+            destinationName={route.destination}
+            destinationLatLng={
+              route.waypoints[route.waypoints.length - 1] || position.currentWaypoint
+            }
             onOpenSettings={onOpenSettings}
             onSwitchToLive3D={() => setViewMode('satellite')}
           />
@@ -243,6 +247,10 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
               <GoogleStreetViewPane
                 apiKey={preferences.googleMapsApiKey}
                 position={position}
+                destinationName={route.destination}
+                destinationLatLng={
+                  route.waypoints[route.waypoints.length - 1] || position.currentWaypoint
+                }
                 onOpenSettings={onOpenSettings}
                 onSwitchToLive3D={() => setViewMode('satellite')}
               />
