@@ -203,6 +203,27 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
 
         {cameraState === 'ready' && (
           <>
+            <div className="absolute left-1/2 top-5 z-20 min-w-52 -translate-x-1/2 rounded-3xl border border-white/25 bg-slate-950/85 px-4 py-3 text-center shadow-2xl backdrop-blur-md">
+              <div className="text-4xl leading-none" aria-hidden="true">
+                {position.nextWaypoint.turn === 'left' ||
+                position.nextWaypoint.turn === 'slight-left'
+                  ? '↰'
+                  : position.nextWaypoint.turn === 'right' ||
+                      position.nextWaypoint.turn === 'slight-right'
+                    ? '↱'
+                    : position.nextWaypoint.turn === 'arrive'
+                      ? '◆'
+                      : '↑'}
+              </div>
+              <div className="mt-1 text-lg font-black">
+                {position.distanceToNextTurnMeters < 1000
+                  ? `${Math.round(position.distanceToNextTurnMeters)} מ׳`
+                  : `${(position.distanceToNextTurnMeters / 1000).toFixed(1)} ק״מ`}
+              </div>
+              <div className="mt-0.5 max-w-64 truncate text-xs text-slate-200">
+                {position.nextWaypoint.instruction || position.currentWaypoint.street}
+              </div>
+            </div>
             <div className="pointer-events-none absolute inset-x-0 bottom-24 top-20">
               <svg
                 viewBox="0 0 100 100"
@@ -221,33 +242,28 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
                 />
               </svg>
             </div>
-            <div className="absolute left-1/2 top-[48%] -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-white bg-sky-500 px-3 py-1 text-sm font-black shadow-lg">
-              → {position.distanceToNextTurnMeters < 1000
-                ? `${Math.round(position.distanceToNextTurnMeters)} מ׳`
-                : `${(position.distanceToNextTurnMeters / 1000).toFixed(1)} ק״מ`}
-            </div>
-            {apiKey.trim() ? (
-              <div className="absolute right-3 top-3 overflow-hidden rounded-2xl border border-white/30 bg-black/70 shadow-xl">
+            {apiKey.trim() && position.remainingKm <= 1.5 ? (
+              <div className="absolute bottom-32 left-1/2 z-20 w-64 -translate-x-1/2 overflow-hidden rounded-2xl border border-white/30 bg-black/80 shadow-xl">
                 <img
                   src={`https://maps.googleapis.com/maps/api/streetview?size=320x180&location=${destinationLatLng.lat},${destinationLatLng.lng}&fov=80&key=${encodeURIComponent(apiKey)}`}
                   alt={`תמונת יעד: ${destinationName}`}
-                  className="h-24 w-40 object-cover"
+                  className="h-36 w-full object-cover"
                 />
-                <div className="max-w-40 truncate px-2 py-1.5 text-center text-xs font-bold">
-                  יעד: {destinationName}
+                <div className="truncate px-3 py-2 text-center text-sm font-black">
+                  היעד: {destinationName}
                 </div>
               </div>
-            ) : (
+            ) : !apiKey.trim() ? (
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(destinationName)}&query_place_id=`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="absolute right-3 top-3 max-w-52 rounded-2xl border border-white/30 bg-black/75 px-3 py-2 text-right shadow-xl"
+                className="absolute bottom-32 left-1/2 z-20 max-w-64 -translate-x-1/2 rounded-2xl border border-white/30 bg-black/75 px-4 py-3 text-center shadow-xl"
               >
-                <div className="text-[10px] text-slate-300">תמונת יעד ב-Google Maps</div>
+                <div className="text-[10px] text-slate-300">פתיחת יעד ב-Google Maps</div>
                 <div className="truncate text-sm font-black">📍 {destinationName}</div>
               </a>
-            )}
+            ) : null}
           </>
         )}
 
@@ -306,18 +322,6 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
   return (
     <div className="relative h-full w-full bg-slate-950">
       <div ref={containerRef} className="h-full w-full" />
-      {apiKey.trim() && (
-        <div className="absolute right-3 top-3 z-10 overflow-hidden rounded-2xl border border-white/30 bg-black/70 shadow-xl">
-          <img
-            src={`https://maps.googleapis.com/maps/api/streetview?size=320x180&location=${destinationLatLng.lat},${destinationLatLng.lng}&fov=80&key=${encodeURIComponent(apiKey)}`}
-            alt={`תמונת יעד: ${destinationName}`}
-            className="h-24 w-40 object-cover"
-          />
-          <div className="max-w-40 truncate px-2 py-1.5 text-center text-xs font-bold text-white">
-            יעד: {destinationName}
-          </div>
-        </div>
-      )}
       {status === 'loading' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#071226]/90 text-white">
           <Loader2 className="h-8 w-8 animate-spin text-sky-400" />
