@@ -8,7 +8,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   theme: 'dark',
   voiceEnabled: true,
   avoidTolls: false,
-  defaultViewMode: 'satellite',
+  defaultViewMode: 'streetview',
   mapLayer: 'satellite',
   showNearbyDrivers: true,
   useRealGps: true,
@@ -95,12 +95,12 @@ export function loadUser(): UserProfile | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as UserProfile;
 
-    // Migrate old view modes ('live3d' / 'map3d') to the new 'satellite' default
+    // Migrate removed/unknown view modes to the new Street View default.
     const rawMode = parsed.preferences?.defaultViewMode as string | undefined;
     const normalizedMode =
       rawMode === 'streetview' || rawMode === 'split' || rawMode === 'satellite'
         ? rawMode
-        : 'satellite';
+        : 'streetview';
 
     return {
       ...parsed,

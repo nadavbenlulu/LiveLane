@@ -8,7 +8,7 @@ import {
   saveReports,
   saveUser,
 } from './services/storage';
-import { reverseGeocode } from './services/routing';
+import { calculateDynamicRoute, reverseGeocode } from './services/routing';
 import { useNearbyDrivers } from './services/nearbyDrivers';
 import {
   AppScreen,
@@ -281,8 +281,17 @@ export const App: React.FC = () => {
           reports={reports}
           nearbyDrivers={nearbyDrivers}
           isDark={isDark}
-          onStartNavigation={() => {
-            if (!activeRoute) setActiveRoute(ROUTES_DATA[0]);
+          onStartNavigation={async () => {
+            const selectedRoute = activeRoute || ROUTES_DATA[0];
+            const destinationWaypoint =
+              selectedRoute.waypoints[selectedRoute.waypoints.length - 1];
+            const liveRoute = await calculateDynamicRoute(
+              currentLocation,
+              currentLocationName,
+              { lat: destinationWaypoint.lat, lng: destinationWaypoint.lng },
+              selectedRoute.destination
+            );
+            setActiveRoute(liveRoute);
             setScreen('navigate');
           }}
           onOpenSettings={() => setSettingsOpen(true)}
