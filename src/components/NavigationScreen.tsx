@@ -26,6 +26,7 @@ import {
 import {
   buildCumulativeLengths,
   fetchRoadGeometry,
+  haversineKm,
   samplePathAtProgress,
 } from '../services/routing';
 import { speakHebrew, stopSpeaking } from '../services/voice';
@@ -125,6 +126,7 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
   const [dismissedReportIds, setDismissedReportIds] = useState<string[]>([]);
   const [recording, setRecording] = useState(true);
   const recordedRef = useRef(false);
+  const [arrived, setArrived] = useState(false);
   const lastSpokenSegRef = useRef<number>(-1);
 
   useEffect(() => {
@@ -173,6 +175,46 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
     }
   }, [position.segmentIndex, position.currentWaypoint.instruction, preferences.voiceEnabled]);
 
+  const destination = useMemo(() => {
+    const lastGeometryPoint =
+      roadPath.length > 0 ? roadPath[roadPath.length - 1] : null;
+    const lastWaypoint = route.waypoints[route.waypoints.length - 1];
+    return lastGeometryPoint || {
+      lat: lastWaypoint.lat,
+      lng: lastWaypoint.lng,
+    };
+  }, [roadPath, route.waypoints]);
+
+  const distanceToDestinationKm = haversineKm(currentLocation, destination);
+
+  useEffect(() => {
+    if (arrived || distanceToDestinationKm * 1000 > 120) return;
+
+    setArrived(true);
+    speakHebrew(`הגעת ליעד: ${route.destination}`, preferences.voiceEnabled);
+
+    if (
+      'Notification' in window &&
+      Notification.permission === 'granted'
+    ) {
+      new Notification('הגעת ליעד', {
+        body: route.destination,
+      });
+    }
+
+    if (recording && !recordedRef.current) {
+      recordedRef.current = true;
+      onTripComplete(route);
+    }
+  }, [
+    arrived,
+    distanceToDestinationKm,
+    onTripComplete,
+    preferences.voiceEnabled,
+    recording,
+    route,
+  ]);
+
   useEffect(() => () => stopSpeaking(), []);
 
   const nearbyReport = useMemo(
@@ -192,6 +234,12 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#040a16] text-white select-none">
+      {arrived && (
+        <div className="absolute inset-x-4 top-24 z-50 mx-auto max-w-md rounded-3xl border border-emerald-300/50 bg-emerald-950/95 p-4 text-center shadow-2xl">
+          <div className="text-lg font-black text-emerald-300">הגעת ליעד</div>
+          <div className="mt-1 text-sm font-bold">{route.destination}</div>
+        </div>
+      )}
       {/* MAIN LIVE VIEWPORT — Satellite Map / Google Street View / Split */}
       <div className="absolute inset-0">
         {viewMode === 'satellite' && (
@@ -444,8 +492,10 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
                 {formatEtaClock(position.remainingMin)}
               </div>
               <div className="mt-1 text-xs font-semibold text-sky-300">
-                {position.remainingMin} דק' · {position.remainingKm.toFixed(1)}{' '}
-                ק"מ נותרו
+                {distanceToDestinationKm < 1
+                  ? `${Math.round(distanceToDestinationKm * 1000)} מ׳`
+                  : `${distanceToDestinationKm.toFixed(1)} ק"מ`}{' '}
+                ליעד · {route.destination}
               </div>
             </div>
 
