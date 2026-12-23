@@ -343,7 +343,7 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
       {status === 'loading' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#071226]/90 text-white">
           <Loader2 className="h-8 w-8 animate-spin text-sky-400" />
-          <p className="text-sm font-semibold">טוען צילום רחוב חי מ־Google Maps...</p>
+          <p className="text-sm font-semibold">טוען צילום אמיתי של המיקום הנוכחי מ־Google Maps...</p>
         </div>
       )}
       {status === 'error' && (

@@ -112,12 +112,7 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
   onVoteReport,
   onTripComplete,
 }) => {
-  const [viewMode, setViewMode] = useState<ViewMode>(
-    preferences.defaultViewMode === 'streetview' ||
-      preferences.defaultViewMode === 'split'
-      ? preferences.defaultViewMode
-      : 'satellite'
-  );
+  const [viewMode, setViewMode] = useState<ViewMode>('streetview');
   const [roadPath, setRoadPath] = useState<LatLng[]>(() =>
     route.geometry && route.geometry.length > 1
       ? route.geometry
@@ -288,8 +283,8 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
             <div className="glass-dark flex items-center gap-1 rounded-2xl p-1 shadow-xl">
               {(
                 [
+                  { id: 'streetview', label: 'מיקום Google' },
                   { id: 'satellite', label: 'מבט נהג' },
-                  { id: 'streetview', label: 'Street View' },
                   { id: 'split', label: 'מפוצל' },
                 ] as { id: ViewMode; label: string }[]
               ).map((m) => (
