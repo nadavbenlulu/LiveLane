@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyRound, Loader2, AlertTriangle, Eye, ArrowRight, ExternalLink } from 'lucide-react';
+import { KeyRound, Loader2, AlertTriangle, Eye, ExternalLink } from 'lucide-react';
 import { loadGoogleMapsApi } from '../services/googleMaps';
 import { RoutePosition } from '../services/geo';
 
@@ -33,11 +33,80 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
   } | null>(null);
   const lastQueryPosRef = useRef<{ lat: number; lng: number } | null>(null);
   const panoramaRequestRef = useRef(0);
+  const cameraVideoRef = useRef<HTMLVideoElement | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
 
   const [status, setStatus] = useState<'no-key' | 'loading' | 'ready' | 'error'>(
     apiKey.trim() ? 'loading' : 'no-key'
   );
   const [errorMsg, setErrorMsg] = useState('');
+  const [cameraState, setCameraState] = useState<
+    'requesting' | 'ready' | 'denied' | 'unsupported' | 'idle'
+  >(apiKey.trim() ? 'idle' : 'requesting');
+  const [cameraError, setCameraError] = useState('');
+  const [cameraRetry, setCameraRetry] = useState(0);
+
+  // Device camera provides a genuinely live forward view. Street View imagery
+  // itself is captured panoramas and cannot provide a live camera stream.
+  useEffect(() => {
+    if (apiKey.trim()) {
+      cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraState('unsupported');
+      setCameraError('הדפדפן או המכשיר לא תומכים בהפעלת מצלמה.');
+      return;
+    }
+
+    setCameraState('requesting');
+    setCameraError('');
+    navigator.mediaDevices
+      .getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
+      })
+      .then((stream) => {
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        cameraStreamRef.current = stream;
+        if (cameraVideoRef.current) {
+          cameraVideoRef.current.srcObject = stream;
+          void cameraVideoRef.current.play().catch(() => undefined);
+        }
+        setCameraState('ready');
+      })
+      .catch((error: DOMException) => {
+        if (cancelled) return;
+        setCameraState('denied');
+        setCameraError(
+          error.name === 'NotAllowedError'
+            ? 'הרשאת המצלמה נדחתה. אפשרו Camera בהגדרות הדפדפן ואז נסו שוב.'
+            : error.message || 'לא הצלחנו להפעיל את המצלמה.'
+        );
+      });
+
+    return () => {
+      cancelled = true;
+      cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    };
+  }, [apiKey, cameraRetry]);
+
+  useEffect(() => {
+    if (cameraState !== 'ready' || !cameraVideoRef.current || !cameraStreamRef.current) return;
+    cameraVideoRef.current.srcObject = cameraStreamRef.current;
+    void cameraVideoRef.current.play().catch(() => undefined);
+  }, [cameraState]);
 
   // Load Google Maps API when key changes
   useEffect(() => {
@@ -119,49 +188,75 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
   if (status === 'no-key') {
     const gmapsStreetViewUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${position.lat},${position.lng}&heading=${Math.round(position.heading)}`;
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#071226] via-[#0e1f3e] to-[#08152d] px-6 text-center text-white">
-        <div className="max-w-md glass-dark rounded-3xl p-6 shadow-2xl">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/40">
-            <Eye className="h-7 w-7" />
+      <div className="relative h-full w-full overflow-hidden bg-black text-white">
+        <video
+          ref={cameraVideoRef}
+          autoPlay
+          muted
+          playsInline
+          className={`h-full w-full object-cover ${cameraState === 'ready' ? 'opacity-100' : 'opacity-0'}`}
+        />
+
+        {cameraState === 'ready' && (
+          <>
+            <div className="pointer-events-none absolute left-1/2 top-3/4 h-24 w-px -translate-x-1/2 bg-white/50" />
+            <div className="absolute inset-x-0 bottom-28 z-10 mx-auto w-[calc(100%-24px)] max-w-md rounded-2xl bg-black/55 px-4 py-3 text-center backdrop-blur-md">
+              <div className="text-sm font-black">מצלמה חיה — מבט קדימה</div>
+              <div className="mt-0.5 text-[11px] text-slate-200">
+                {position.currentWaypoint.street} · {position.lat.toFixed(5)}, {position.lng.toFixed(5)}
+              </div>
+            </div>
+          </>
+        )}
+
+        {cameraState !== 'ready' && (
+          <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#071226] via-[#0e1f3e] to-[#08152d] px-6 text-center">
+            <div className="max-w-md rounded-3xl border border-white/10 bg-slate-950/75 p-6 shadow-2xl backdrop-blur-xl">
+              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/40">
+                {cameraState === 'requesting' ? <Loader2 className="h-7 w-7 animate-spin" /> : <Eye className="h-7 w-7" />}
+              </div>
+              <h3 className="text-xl font-extrabold">
+                {cameraState === 'requesting' ? 'מפעיל מצלמה חיה...' : 'תצוגת המצלמה לא זמינה'}
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                {cameraState === 'requesting'
+                  ? 'אשרו Camera בדפדפן כדי לראות תמונה אמיתית ממול הנהג.'
+                  : cameraError || 'לא הצלחנו להפעיל את המצלמה האחורית.'}
+              </p>
+              <p className="mt-3 text-[11px] text-slate-400">
+                Google Street View הוא לא שידור חי. תמונה חיה ממוקם הנהג מתאפשרת דרך מצלמת המכשיר.
+              </p>
+              <div className="mt-5 flex flex-col gap-2.5">
+                {cameraState !== 'requesting' && (
+                  <button
+                    type="button"
+                    onClick={() => setCameraRetry((retry) => retry + 1)}
+                    className="rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-bold"
+                  >
+                    נסה להפעיל מצלמה שוב
+                  </button>
+                )}
+                <a
+                  href={gmapsStreetViewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-4 py-2.5 text-sm font-bold text-emerald-200"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  פתח נקודה זו ב־Google Street View
+                </a>
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-slate-600 bg-slate-800/80 px-4 py-2 text-xs font-bold text-slate-200"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  Google Maps API
+                </button>
+              </div>
+            </div>
           </div>
-          <h3 className="text-xl font-extrabold">Google Street View (צילומי מצלמה)</h3>
-          <p className="mt-2 text-sm leading-relaxed text-slate-300">
-            לשונית זו מציגה <strong>צילומי רחוב 360° ממצלמות Google</strong> — וגוגל מחייבת מפתח API כדי להטמיע אותם בתוך אפליקציה.
-          </p>
-          <p className="mt-2 text-xs leading-relaxed text-emerald-300">
-            לראות את צילום הלוויין האמיתי של המיקום שלך ונהגים סמוכים <strong>מיד ובחינם</strong> — עבור ללשונית <strong>"לוויין חי"</strong> למעלה!
-          </p>
-          <p className="mt-2 text-[11px] text-slate-400">
-            מיקום נוכחי במסלול: {position.lat.toFixed(4)}, {position.lng.toFixed(4)} ({position.currentWaypoint.street})
-          </p>
-          <div className="mt-5 flex flex-col gap-2.5">
-            <button
-              type="button"
-              onClick={onSwitchToLive3D}
-              className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-sky-400 to-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-sky-500/25 transition hover:brightness-110"
-            >
-              <ArrowRight className="h-4 w-4" />
-              מעבר לתצוגת הלוויין החיה (חינם)
-            </button>
-            <a
-              href={gmapsStreetViewUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-4 py-2.5 text-sm font-bold text-emerald-200 transition hover:bg-emerald-500/30"
-            >
-              <ExternalLink className="h-4 w-4" />
-              פתח נקודה זו ב־Google Street View (חינם)
-            </a>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="flex items-center justify-center gap-2 rounded-xl border border-slate-600 bg-slate-800/80 px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-slate-700"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              יש לי מפתח API של Google Maps
-            </button>
-          </div>
-        </div>
+        )}
       </div>
     );
   }
