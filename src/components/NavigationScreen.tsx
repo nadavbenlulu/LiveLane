@@ -9,16 +9,12 @@ import {
   Volume2,
   VolumeX,
   Plus,
-  Play,
-  Pause,
-  RotateCcw,
   LogOut,
   Sun,
   Moon,
   Settings,
   ThumbsUp,
   ThumbsDown,
-  Trophy,
   LocateFixed,
 } from 'lucide-react';
 import { REPORT_META } from '../data/routes';
@@ -72,7 +68,6 @@ interface NavigationScreenProps {
     lng: number
   ) => void;
   onVoteReport: (reportId: string, confirm: boolean) => void;
-  onTripComplete: (route: RouteOption) => void;
 }
 
 const TurnIcon: React.FC<{ turn: TurnType; className?: string }> = ({
@@ -114,7 +109,6 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
   onUpdatePreferences,
   onAddReport,
   onVoteReport,
-  onTripComplete,
 }) => {
   const [viewMode, setViewMode] = useState<ViewMode>(
     preferences.defaultViewMode === 'streetview' ||
@@ -128,11 +122,9 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
       : route.waypoints.map((w) => ({ lat: w.lat, lng: w.lng }))
   );
 
-  // Use live GPS by default; allow optional "תצוגת הדמיית מסלול" when testing from a desk
-  const [simulating, setSimulating] = useState(false);
-  const [progress, setProgress] = useState(0);
+  // Navigation is GPS-first. Route playback/simulation has intentionally been removed.
+  const progress = 0;
   const [reportModalOpen, setReportModalOpen] = useState(false);
-  const [arrivedModal, setArrivedModal] = useState(false);
   const [dismissedReportIds, setDismissedReportIds] = useState<string[]>([]);
   const lastSpokenSegRef = useRef<number>(-1);
 
@@ -148,60 +140,24 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
 
   const cumLengths = useMemo(() => buildCumulativeLengths(roadPath), [roadPath]);
 
-  // Optional route preview playback loop when the user clicks "הרץ מסלול"
-  useEffect(() => {
-    if (!simulating) return;
-    let rafId = 0;
-    let last = performance.now();
-
-    const step = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      setProgress((prev) => {
-        if (prev >= 1) return 1;
-        const next = Math.min(1, prev + (dt / 90) * preferences.simulationSpeed);
-        if (next >= 1) {
-          setSimulating(false);
-          setArrivedModal(true);
-          onTripComplete(route);
-          speakHebrew(`הגעת ליעד: ${route.destination}`, preferences.voiceEnabled);
-        }
-        return next;
-      });
-      rafId = requestAnimationFrame(step);
-    };
-
-    rafId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafId);
-  }, [simulating, preferences.simulationSpeed, preferences.voiceEnabled, route, onTripComplete]);
-
   const position = useMemo(() => {
     const base = interpolateRoute(
       route,
       progress,
-      !simulating && preferences.useRealGps ? currentSpeedKmh : null
+      preferences.useRealGps ? currentSpeedKmh : null
     );
     const roadPt = samplePathAtProgress(roadPath, cumLengths, progress);
-    if (!simulating && preferences.useRealGps) {
-      return {
-        ...base,
-        lat: currentLocation.lat,
-        lng: currentLocation.lng,
-        heading: currentHeading || roadPt.heading,
-      };
-    }
     return {
       ...base,
-      lat: roadPt.lat,
-      lng: roadPt.lng,
-      heading: roadPt.heading,
+      lat: currentLocation.lat,
+      lng: currentLocation.lng,
+      heading: currentHeading || roadPt.heading,
     };
   }, [
     route,
     progress,
     roadPath,
     cumLengths,
-    simulating,
     preferences.useRealGps,
     currentLocation,
     currentHeading,
@@ -234,13 +190,6 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
 
   const overSpeed =
     position.currentSpeedKmh > position.currentWaypoint.speedLimit + 5;
-
-  const handleRestart = () => {
-    setProgress(0);
-    setArrivedModal(false);
-    setSimulating(true);
-    lastSpokenSegRef.current = -1;
-  };
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#040a16] text-white select-none">
@@ -355,12 +304,10 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
               ))}
             </div>
 
-            {!simulating && (
-              <div className="glass-dark flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-bold text-emerald-300">
-                <LocateFixed className="h-3 w-3 animate-pulse" />
-                GPS חי פעיל
-              </div>
-            )}
+            <div className="glass-dark flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-bold text-emerald-300">
+              <LocateFixed className="h-3 w-3 animate-pulse" />
+              GPS חי פעיל
+            </div>
           </div>
         </div>
       </div>
@@ -462,56 +409,6 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
       {/* BOTTOM HUD BAR */}
       <div className="absolute inset-x-0 bottom-0 z-20 p-2.5 sm:p-4">
         <div className="glass-dark mx-auto max-w-5xl rounded-3xl p-3 sm:p-4 shadow-2xl">
-          {/* Optional route test playback control (handy at desktop when not physically driving) */}
-          <div className="mb-3 flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setSimulating((s) => !s)}
-              className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-sky-500 px-3 text-[11px] font-bold text-white shadow hover:bg-sky-400"
-              title="הפעל תנועה לאורך המסלול לבדיקה מהמחשב"
-            >
-              {simulating ? (
-                <>
-                  <Pause className="h-3.5 w-3.5" /> עצור
-                </>
-              ) : (
-                <>
-                  <Play className="h-3.5 w-3.5" /> הדמיית נסיעה
-                </>
-              )}
-            </button>
-
-            <input
-              type="range"
-              min={0}
-              max={1000}
-              value={Math.round(progress * 1000)}
-              onChange={(e) => {
-                setSimulating(true);
-                setProgress(Number(e.target.value) / 1000);
-              }}
-              className="lane-slider flex-1"
-              aria-label="התקדמות לאורך המסלול"
-            />
-
-            <div className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-900/80 p-0.5 text-[10px] font-bold">
-              {[1, 2, 4, 8].map((spd) => (
-                <button
-                  key={spd}
-                  type="button"
-                  onClick={() => onUpdatePreferences({ simulationSpeed: spd })}
-                  className={`rounded-lg px-2 py-1 transition ${
-                    preferences.simulationSpeed === spd
-                      ? 'bg-sky-500 text-white'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {spd}x
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div
@@ -575,38 +472,6 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
         }
       />
 
-      {arrivedModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm animate-fade-in">
-          <div className="glass-dark w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl">
-            <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/40">
-              <Trophy className="h-9 w-9" />
-            </div>
-            <h2 className="text-2xl font-black">הגעת ליעד! 🎉</h2>
-            <p className="mt-1 text-sm text-slate-300">{route.destination}</p>
-            <div className="mt-4 rounded-2xl bg-slate-900/80 p-3 text-xs text-slate-300">
-              עברת <strong className="text-white">{route.distanceKm} ק"מ</strong>{' '}
-              וצברת <strong className="text-amber-300">+50 נקודות נהג</strong>!
-            </div>
-            <div className="mt-5 flex gap-2.5">
-              <button
-                type="button"
-                onClick={handleRestart}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-600 bg-slate-800 py-2.5 text-xs font-bold text-white hover:bg-slate-700"
-              >
-                <RotateCcw className="h-4 w-4" />
-                סע שוב
-              </button>
-              <button
-                type="button"
-                onClick={onExit}
-                className="flex-1 rounded-xl bg-sky-500 py-2.5 text-xs font-bold text-white hover:bg-sky-400"
-              >
-                חזרה למסך הבית
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
