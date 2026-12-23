@@ -335,7 +335,7 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
             <div className="glass-dark flex items-center gap-1 rounded-2xl p-1 shadow-xl">
               {(
                 [
-                  { id: 'satellite', label: 'לוויין חי' },
+                  { id: 'satellite', label: 'מבט נהג' },
                   { id: 'streetview', label: 'Street View' },
                   { id: 'split', label: 'מפוצל' },
                 ] as { id: ViewMode; label: string }[]

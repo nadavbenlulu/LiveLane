@@ -32,6 +32,19 @@ function ensureRtlPlugin() {
   }
 }
 
+function offsetLatLng(position: LatLng, heading: number, distanceMeters: number): LatLng {
+  const headingRad = (heading * Math.PI) / 180;
+  const northOffset = Math.cos(headingRad) * (distanceMeters / 111320);
+  const eastOffset =
+    Math.sin(headingRad) *
+    (distanceMeters / (111320 * Math.max(Math.cos((position.lat * Math.PI) / 180), 0.2)));
+
+  return {
+    lat: position.lat + northOffset,
+    lng: position.lng + eastOffset,
+  };
+}
+
 const SATELLITE_STYLE: StyleSpecification = {
   version: 8,
   sources: {
@@ -200,7 +213,7 @@ export const SatelliteMapPane: React.FC<SatelliteMapPaneProps> = ({
     return src.map((p) => [p.lng, p.lat]);
   }, [path, route]);
 
-  // Initialize map centered on user's current position in flat satellite view (NO fake 3D!)
+  // Navigation uses a forward, driver-perspective camera. Home keeps a top-down preview.
   useEffect(() => {
     const container = containerRef.current;
     if (!container || mapRef.current) return;
@@ -210,14 +223,19 @@ export const SatelliteMapPane: React.FC<SatelliteMapPaneProps> = ({
     const initialStyle =
       mapLayer === 'satellite' ? SATELLITE_STYLE : STREET_STYLE_URL;
 
+    const navigationCenter =
+      mode === 'navigate'
+        ? offsetLatLng(currentLatLng, heading, 120)
+        : currentLatLng;
+
     const map = new maplibregl.Map({
       container,
       style: initialStyle,
-      center: [currentLatLng.lng, currentLatLng.lat],
-      zoom: mode === 'navigate' ? 16.5 : 15,
-      pitch: 0,
+      center: [navigationCenter.lng, navigationCenter.lat],
+      zoom: mode === 'navigate' ? 17.2 : 15,
+      pitch: mode === 'navigate' ? 64 : 0,
       bearing: mode === 'navigate' ? heading : 0,
-      maxPitch: 0, // Strictly top-down satellite view as requested
+      maxPitch: 85,
       attributionControl: false,
     });
 
@@ -384,10 +402,15 @@ export const SatelliteMapPane: React.FC<SatelliteMapPaneProps> = ({
     }
 
     if (followMe) {
+      const navigationCenter = offsetLatLng(currentLatLng, heading, 120);
       map.easeTo({
-        center: [currentLatLng.lng, currentLatLng.lat],
+        center:
+          mode === 'navigate'
+            ? [navigationCenter.lng, navigationCenter.lat]
+            : [currentLatLng.lng, currentLatLng.lat],
         bearing: mode === 'navigate' ? heading : 0,
-        zoom: mode === 'navigate' ? 16.6 : map.getZoom() < 14 ? 15.2 : map.getZoom(),
+        pitch: mode === 'navigate' ? 64 : 0,
+        zoom: mode === 'navigate' ? 17.2 : map.getZoom() < 14 ? 15.2 : map.getZoom(),
         duration: 320,
       });
     }
@@ -472,10 +495,15 @@ export const SatelliteMapPane: React.FC<SatelliteMapPaneProps> = ({
   const handleRecenter = () => {
     setFollowMe(true);
     onRecenterGps?.();
+    const navigationCenter =
+      mode === 'navigate'
+        ? offsetLatLng(currentLatLng, heading, 120)
+        : currentLatLng;
     mapRef.current?.easeTo({
-      center: [currentLatLng.lng, currentLatLng.lat],
-      zoom: mode === 'navigate' ? 16.6 : 15.6,
+      center: [navigationCenter.lng, navigationCenter.lat],
+      zoom: mode === 'navigate' ? 17.2 : 15.6,
       bearing: mode === 'navigate' ? heading : 0,
+      pitch: mode === 'navigate' ? 64 : 0,
       duration: 450,
     });
   };
@@ -513,12 +541,12 @@ export const SatelliteMapPane: React.FC<SatelliteMapPaneProps> = ({
           {mapLayer === 'satellite' ? (
             <>
               <Satellite className="h-3.5 w-3.5 text-sky-400" />
-              לוויין
+              {mode === 'navigate' ? 'מבט נהג' : 'לוויין'}
             </>
           ) : (
             <>
               <MapIcon className="h-3.5 w-3.5 text-emerald-400" />
-              רחוב
+              {mode === 'navigate' ? 'מבט נהג' : 'רחוב'}
             </>
           )}
         </button>
