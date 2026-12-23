@@ -20,7 +20,7 @@ import {
   UserProfile,
 } from './types';
 import { AuthScreen } from './components/AuthScreen';
-import { HomeScreen } from './components/HomeScreen';
+import { WazeHomeScreen } from './components/WazeHomeScreen';
 import { NavigationScreen } from './components/NavigationScreen';
 import { SettingsDrawer } from './components/SettingsDrawer';
 
@@ -235,6 +235,32 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleTripComplete = useCallback((route: RouteOption) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const earned = 50;
+      const nextPoints = prev.points + earned;
+      return {
+        ...prev,
+        points: nextPoints,
+        totalKm: Math.round(prev.totalKm + route.distanceKm),
+        rank: computeDriverRank(nextPoints),
+        tripHistory: [
+          {
+            id: `trip-${Date.now()}`,
+            origin: route.origin,
+            destination: route.destination,
+            distanceKm: route.distanceKm,
+            durationMin: route.durationMin,
+            completedAt: Date.now(),
+            pointsEarned: earned,
+          },
+          ...prev.tripHistory.slice(0, 14),
+        ],
+      };
+    });
+  }, []);
+
   if (!user || screen === 'auth') {
     return <AuthScreen onLogin={handleLogin} />;
   }
@@ -242,7 +268,7 @@ export const App: React.FC = () => {
   return (
     <>
       {screen === 'home' && (
-        <HomeScreen
+        <WazeHomeScreen
           user={user}
           currentLocation={currentLocation}
           currentLocationName={currentLocationName}
@@ -304,6 +330,7 @@ export const App: React.FC = () => {
             )
           }
           onVoteReport={handleVoteReport}
+          onTripComplete={handleTripComplete}
         />
       )}
 

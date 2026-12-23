@@ -68,6 +68,7 @@ interface NavigationScreenProps {
     lng: number
   ) => void;
   onVoteReport: (reportId: string, confirm: boolean) => void;
+  onTripComplete: (route: RouteOption) => void;
 }
 
 const TurnIcon: React.FC<{ turn: TurnType; className?: string }> = ({
@@ -109,6 +110,7 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
   onUpdatePreferences,
   onAddReport,
   onVoteReport,
+  onTripComplete,
 }) => {
   const [viewMode, setViewMode] = useState<ViewMode>(
     preferences.defaultViewMode === 'streetview' ||
@@ -126,6 +128,8 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
   const progress = 0;
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [dismissedReportIds, setDismissedReportIds] = useState<string[]>([]);
+  const [recording, setRecording] = useState(true);
+  const recordedRef = useRef(false);
   const lastSpokenSegRef = useRef<number>(-1);
 
   useEffect(() => {
@@ -409,6 +413,15 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
       {/* BOTTOM HUD BAR */}
       <div className="absolute inset-x-0 bottom-0 z-20 p-2.5 sm:p-4">
         <div className="glass-dark mx-auto max-w-5xl rounded-3xl p-3 sm:p-4 shadow-2xl">
+          <button
+            type="button"
+            onClick={() => setRecording((value) => !value)}
+            className={`mb-2 rounded-full px-3 py-1 text-[11px] font-bold ${
+              recording ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-300'
+            }`}
+          >
+            {recording ? '● תיעוד פעיל' : 'הפעל תיעוד נסיעה'}
+          </button>
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div
@@ -445,6 +458,10 @@ export const NavigationScreen: React.FC<NavigationScreenProps> = ({
               type="button"
               onClick={() => {
                 stopSpeaking();
+                if (recording && !recordedRef.current) {
+                  recordedRef.current = true;
+                  onTripComplete(route);
+                }
                 onExit();
               }}
               className="flex items-center gap-1.5 rounded-2xl bg-rose-500/90 px-4 py-3 text-xs sm:text-sm font-extrabold text-white shadow-lg shadow-rose-500/25 transition hover:bg-rose-500 active:scale-95"
