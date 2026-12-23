@@ -1,17 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, AlertTriangle } from 'lucide-react';
 import { loadGoogleMapsApi } from '../services/googleMaps';
-import { computeBearing, RoutePosition } from '../services/geo';
+import { RoutePosition } from '../services/geo';
 
 interface GoogleStreetViewPaneProps {
   apiKey: string;
   position: RoutePosition;
+  routeGeometry: Array<{ lat: number; lng: number }>;
   onSwitchToLive3D: () => void;
 }
 
 export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
   apiKey,
   position,
+  routeGeometry,
   onSwitchToLive3D,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -184,25 +186,39 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
   }, [position.lat, position.lng, position.heading, status]);
 
   if (status === 'no-key') {
-    const bearingToNext = computeBearing(
-      { lat: position.lat, lng: position.lng },
-      { lat: position.nextWaypoint.lat, lng: position.nextWaypoint.lng }
-    );
-    const relativeBearing = ((bearingToNext - position.heading + 540) % 360) - 180;
-    const turn = position.nextWaypoint.turn;
-    const isLeftTurn = turn === 'left' || turn === 'slight-left';
-    const isRightTurn = turn === 'right' || turn === 'slight-right';
-    const projectedOffset = Math.max(-25, Math.min(25, relativeBearing * 0.32));
-    const maneuverPath = isLeftTurn
-      ? `M${50 + projectedOffset} 96 C${38 + projectedOffset} 78 ${24 + projectedOffset} 58 ${14 + projectedOffset} 38`
-      : isRightTurn
-        ? `M${50 + projectedOffset} 96 C${62 + projectedOffset} 78 ${76 + projectedOffset} 58 ${86 + projectedOffset} 38`
-        : `M${50 + projectedOffset} 96 C${50 + projectedOffset} 74 ${50 + projectedOffset * 0.35} 48 ${50 + projectedOffset * 0.12} 28`;
-    const arrowPath = isLeftTurn
-      ? 'M18 43 L8 33 L18 23'
-      : isRightTurn
-        ? 'M82 43 L92 33 L82 23'
-        : 'M50 47 L50 20 M50 20 L42 31 M50 20 L58 31';
+    const toRad = (degrees: number) => (degrees * Math.PI) / 180;
+    const toDeg = (radians: number) => (radians * 180) / Math.PI;
+    const bearingFrom = (fromLat: number, fromLng: number, toLat: number, toLng: number) => {
+      const lat1 = toRad(fromLat);
+      const lat2 = toRad(toLat);
+      const deltaLng = toRad(toLng - fromLng);
+      const y = Math.sin(deltaLng) * Math.cos(lat2);
+      const x =
+        Math.cos(lat1) * Math.sin(lat2) -
+        Math.sin(lat1) * Math.cos(lat2) * Math.cos(deltaLng);
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    };
+    const haversineMeters = (lat1: number, lng1: number, lat2: number, lng2: number) => {
+      const earthRadius = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return earthRadius * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
+    const projectedRoute = routeGeometry
+      .map((point) => {
+        const distance = haversineMeters(position.lat, position.lng, point.lat, point.lng);
+        const bearing = bearingFrom(position.lat, position.lng, point.lat, point.lng);
+        const relative = ((bearing - position.heading + 540) % 360) - 180;
+        if (distance > 1200 || Math.abs(relative) > 90) return null;
+        const screenX = 50 + Math.tanh(relative / 24) * 38;
+        const screenY = 96 - Math.min(distance / 1200, 1) * 78;
+        return `${screenX.toFixed(1)},${screenY.toFixed(1)}`;
+      })
+      .filter(Boolean)
+      .join(' ');
     return (
       <div className="relative h-full w-full overflow-hidden bg-black text-white">
         <video
@@ -215,6 +231,33 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
 
         {cameraState === 'ready' && (
           <>
+            {projectedRoute && (
+              <svg
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                className="pointer-events-none absolute inset-0 h-full w-full"
+                aria-hidden="true"
+              >
+                <polyline
+                  points={projectedRoute}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.9)"
+                  strokeWidth="5.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity="0.72"
+                />
+                <polyline
+                  points={projectedRoute}
+                  fill="none"
+                  stroke="#55efc4"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeDasharray="1.8 3.2"
+                />
+              </svg>
+            )}
             <div className="absolute left-1/2 top-5 z-20 min-w-52 -translate-x-1/2 rounded-3xl border border-white/25 bg-slate-950/85 px-4 py-3 text-center shadow-2xl backdrop-blur-md">
               <div className="text-4xl leading-none" aria-hidden="true">
                 {position.nextWaypoint.turn === 'left' ||
@@ -235,40 +278,6 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
               <div className="mt-0.5 max-w-64 truncate text-xs text-slate-200">
                 {position.nextWaypoint.instruction || position.currentWaypoint.street}
               </div>
-            </div>
-            <div className="pointer-events-none absolute inset-x-0 bottom-24 top-20">
-              <svg
-                viewBox="0 0 100 100"
-                preserveAspectRatio="none"
-                className="h-full w-full"
-                aria-hidden="true"
-              >
-                <path
-                  d={maneuverPath}
-                  fill="none"
-                  stroke="rgba(255,255,255,0.92)"
-                  strokeWidth="5.5"
-                  strokeLinecap="round"
-                  opacity="0.72"
-                />
-                <path
-                  d={maneuverPath}
-                  fill="none"
-                  stroke="#55efc4"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeDasharray="1.8 3.2"
-                  opacity="0.98"
-                />
-                <path
-                  d={arrowPath}
-                  fill="none"
-                  stroke="#ffffff"
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
             </div>
           </>
         )}
