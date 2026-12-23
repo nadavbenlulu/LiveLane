@@ -189,11 +189,20 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
       { lat: position.nextWaypoint.lat, lng: position.nextWaypoint.lng }
     );
     const relativeBearing = ((bearingToNext - position.heading + 540) % 360) - 180;
-    const routeOffset = Math.max(-34, Math.min(34, relativeBearing * 0.42));
-    const routePath =
-      routeOffset < 0
-        ? `M50 100 C${50 + routeOffset * 0.25} 78 ${50 + routeOffset} 48 50 18`
-        : `M50 100 C${50 + routeOffset * 0.25} 78 ${50 + routeOffset} 48 50 18`;
+    const turn = position.nextWaypoint.turn;
+    const isLeftTurn = turn === 'left' || turn === 'slight-left';
+    const isRightTurn = turn === 'right' || turn === 'slight-right';
+    const projectedOffset = Math.max(-25, Math.min(25, relativeBearing * 0.32));
+    const maneuverPath = isLeftTurn
+      ? `M${50 + projectedOffset} 96 C${38 + projectedOffset} 78 ${24 + projectedOffset} 58 ${14 + projectedOffset} 38`
+      : isRightTurn
+        ? `M${50 + projectedOffset} 96 C${62 + projectedOffset} 78 ${76 + projectedOffset} 58 ${86 + projectedOffset} 38`
+        : `M${50 + projectedOffset} 96 C${50 + projectedOffset} 74 ${50 + projectedOffset * 0.35} 48 ${50 + projectedOffset * 0.12} 28`;
+    const arrowPath = isLeftTurn
+      ? 'M18 43 L8 33 L18 23'
+      : isRightTurn
+        ? 'M82 43 L92 33 L82 23'
+        : 'M50 47 L50 20 M50 20 L42 31 M50 20 L58 31';
     return (
       <div className="relative h-full w-full overflow-hidden bg-black text-white">
         <video
@@ -235,13 +244,29 @@ export const GoogleStreetViewPane: React.FC<GoogleStreetViewPaneProps> = ({
                 aria-hidden="true"
               >
                 <path
-                  d={routePath}
+                  d={maneuverPath}
                   fill="none"
-                  stroke="#22d3ee"
-                  strokeWidth="2.4"
+                  stroke="rgba(255,255,255,0.92)"
+                  strokeWidth="5.5"
                   strokeLinecap="round"
-                  strokeDasharray="3 2"
-                  opacity="0.95"
+                  opacity="0.72"
+                />
+                <path
+                  d={maneuverPath}
+                  fill="none"
+                  stroke="#55efc4"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeDasharray="1.8 3.2"
+                  opacity="0.98"
+                />
+                <path
+                  d={arrowPath}
+                  fill="none"
+                  stroke="#ffffff"
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                 />
               </svg>
             </div>
